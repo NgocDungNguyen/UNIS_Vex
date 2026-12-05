@@ -1,0 +1,7 @@
+{
+  "name": "eds-lich-thi-dau",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  // Không có database_id: lần deploy đầu Cloudflare tự tạo database D1
+  "d1_databases": [{ "binding": "DB", "database_name": "eds-lich-thi-dau" }]
+}

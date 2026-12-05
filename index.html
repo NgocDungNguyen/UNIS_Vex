@@ -63,7 +63,7 @@ textarea{min-height:100px}
 <div class="wrap">
   <header>
     <div><h1>Lịch thi đấu 5 đội</h1><div id="sync"></div></div>
-    <div style="text-align:right"><div id="clock"></div><button id="bell" style="font-size:12px;padding:4px 8px">🔔 Bật chuông</button></div>
+    <div style="text-align:right"><div id="clock"></div><button id="pin" hidden style="font-size:12px;padding:4px 8px">🔒 Nhập PIN</button> <button id="bell" style="font-size:12px;padding:4px 8px">🔔 Bật chuông</button></div>
   </header>
   <div id="hero"></div>
   <div class="bar">
@@ -76,11 +76,6 @@ textarea{min-height:100px}
 <div class="ov" id="alert"><div class="sheet" id="alertBody"></div></div>
 
 <script>
-/* ===== CẤU HÌNH: dán URL Firebase Realtime Database vào giữa 2 dấu ngoặc kép =====
-   Ví dụ: "https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app"
-   Để trống = chỉ lưu trên máy này, người khác KHÔNG thấy.                          */
-const DB_URL = "";
-
 const DAY1 = "2026-12-05", DAY2 = "2026-12-06";
 const TEAMS = [
  {id:"8386A",name:"EDS - Skylark",  lv:"Tiểu học", c:"#2e90fa", m:[
@@ -107,62 +102,81 @@ const ALERT_AT = [10,3];             // popup khi còn 10 phút và 3 phút
 const $ = id => document.getElementById(id);
 const load = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
 const save = (k,v) => { try { localStorage.setItem(k,JSON.stringify(v)) } catch {} };
-const base = DB_URL.replace(/\/+$/,"");
 let data = load("vex-data",{});
-let pending = load("vex-pending",{});   // thay đổi chưa gửi được (mất mạng)
-let online = false, sending = false;
+let pending = load("vex-pending",{});   // thay đổi chưa gửi được
+let pin = load("vex-pin","");
+let locked = load("vex-locked",false);
+let online = false, sending = false, pulling = false, rev = 0;
 
 function setPath(obj,path,val){
-  const p = path.split("/").filter(Boolean);
-  if(!p.length) return val || {};
+  const p = path.split("/");
   let o = obj;
   p.slice(0,-1).forEach(k => { if(typeof o[k]!=="object" || !o[k]) o[k]={}; o=o[k]; });
   if(val===null) delete o[p.at(-1)]; else o[p.at(-1)] = val;
-  return obj;
 }
-function applyPending(){ for(const [k,v] of Object.entries(pending)) data = setPath(data,k,v); }
+function applyPending(){ for(const [k,v] of Object.entries(pending)) setPath(data,k,v); }
 function write(changes){
+  rev++;
   Object.assign(pending,changes); applyPending();
   save("vex-pending",pending); save("vex-data",data);
   render(); flush();
 }
+const patch = (body,p) => fetch("/api/data",{method:"PATCH",
+  headers:{"Content-Type":"application/json","X-Pin":encodeURIComponent(p)},body:JSON.stringify(body)});
+function setPin(p){ pin = p; save("vex-pin",p); status(); }
 async function flush(){
-  if(!base || sending || !Object.keys(pending).length) return status();
+  if(sending || !Object.keys(pending).length || (locked && !pin)) return status();
   sending = true; status();
   const batch = {...pending};
   let ok = false;
   try{
-    const r = await fetch(base+"/vex.json",{method:"PATCH",body:JSON.stringify(batch)});
-    ok = r.ok;
-    if(ok){ for(const k in batch) if(pending[k]===batch[k]) delete pending[k]; save("vex-pending",pending); }
-  }catch{}
+    const r = await patch(batch,pin);
+    ok = r.ok; online = true;
+    if(r.status===401){ locked = true; setPin(""); }
+    if(ok){ rev++; for(const k in batch) if(pending[k]===batch[k]) delete pending[k]; save("vex-pending",pending); }
+  }catch{ online = false; }
   sending = false; status();
   if(ok && Object.keys(pending).length) flush();
 }
+async function pull(){
+  if(pulling) return;
+  pulling = true;
+  const before = rev;
+  try{
+    const r = await fetch("/api/data",{cache:"no-store"});
+    if(!r.ok) throw 0;
+    const j = await r.json();
+    online = true; locked = j.locked; save("vex-locked",locked);
+    if(before===rev){          // bỏ qua bản cũ nếu vừa có thay đổi trong lúc tải
+      const old = JSON.stringify(data);
+      data = {};
+      for(const [k,v] of Object.entries(j.items)) setPath(data,k,v);
+      applyPending(); save("vex-data",data);
+      if(JSON.stringify(data)!==old) render();
+    }
+  }catch{ online = false; }
+  pulling = false; status(); flush();
+}
+async function askPin(){
+  const p = (prompt("Nhập PIN để sửa (người xem bấm Huỷ):")||"").trim();
+  if(!p) return false;
+  try{
+    const r = await patch({},p);
+    if(!r.ok){ alert(r.status===401 ? "Sai PIN" : "Lỗi máy chủ, thử lại"); return false; }
+  }catch{ alert("Mất mạng, chưa kiểm tra được PIN"); return false; }
+  setPin(p); flush(); return true;
+}
 function status(){
   const n = Object.keys(pending).length;
-  $("sync").textContent = !base ? "⚠️ Chưa nối Firebase: chỉ lưu trên máy này"
-    : n ? `🟠 Đang chờ gửi ${n} thay đổi` : online ? "🟢 Đã đồng bộ" : "🔴 Mất kết nối, đang thử lại";
+  $("pin").hidden = !(locked && !pin);
+  $("sync").textContent = !online ? `🔴 Mất kết nối, đang thử lại${n?` (${n} chờ gửi)`:""}`
+    : n && locked && !pin ? `🔒 Nhập PIN để gửi ${n} thay đổi`
+    : n ? `🟠 Đang chờ gửi ${n} thay đổi`
+    : "🟢 Đã đồng bộ" + (locked ? (pin ? " · được sửa" : " · chỉ xem") : " · ⚠️ ai cũng sửa được");
 }
-let es;
-function connect(){
-  if(!base) return status();
-  es?.close();
-  es = new EventSource(base+"/vex.json");
-  const on = e => {
-    const msg = JSON.parse(e.data);
-    if(e.type==="put") data = setPath(data,msg.path,msg.data);
-    else for(const [k,v] of Object.entries(msg.data)) data = setPath(data,msg.path+"/"+k,v);
-    online = true; applyPending(); save("vex-data",data); render(); status(); flush();
-  };
-  es.addEventListener("put",on);
-  es.addEventListener("patch",on);
-  es.onopen = () => { online = true; status(); };
-  es.onerror = () => { online = false; status(); };
-}
-setInterval(() => { flush(); if(es && es.readyState===2) connect(); }, 5000);
-addEventListener("online",() => { connect(); flush(); });
-document.addEventListener("visibilitychange",() => { if(!document.hidden){ connect(); tick(); wake(); } });
+setInterval(() => { if(!document.hidden) pull(); }, 5000);
+addEventListener("online",pull);
+document.addEventListener("visibilitychange",() => { if(!document.hidden){ pull(); tick(); wake(); } });
 
 /* ---------- Tiện ích ---------- */
 const esc = s => String(s ?? "").replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -278,12 +292,15 @@ function editTeam(id){
   });
 }
 
-document.addEventListener("click", e => {
+$("pin").onclick = askPin;
+document.addEventListener("click", async e => {
   const el = e.target.closest("[data-m],[data-t],[data-tab],[data-f],[data-close],[data-save],[data-ok]");
   if(!el) return;
   const d = el.dataset;
-  if(d.m) editMatch(d.m);
-  else if(d.t) editTeam(d.t);
+  if(d.m || d.t){
+    if(locked && !pin && !(await askPin())) return;
+    d.m ? editMatch(d.m) : editTeam(d.t);
+  }
   else if(d.tab){ tab = d.tab; render(); }
   else if(d.f){ filter = d.f; render(); }
   else if("close" in d) closeEdit();
@@ -345,7 +362,7 @@ setInterval(() => {
   if(min!==lastMin){ lastMin = min; render(); }
 },1000);
 
-render(); status(); connect(); tick();
+render(); status(); pull(); tick();
 if(!$("alert").classList.contains("show") && upcoming().length) popup(upcoming().slice(0,1),"Đội thi đấu tiếp theo");
 </script>
 </body>
