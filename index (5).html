@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Lịch thi đấu 5 đội EDS</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#14171f;--mut:#667085;--line:#e4e7ec;--warn:#b54708;--ok:#067647}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:40px}
+.wrap{max-width:760px;margin:0 auto;padding:0 12px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 0 10px}
+h1{font-size:18px}
+h2{font-size:14px;margin:18px 0 8px;color:var(--mut)}
+#clock{font-variant-numeric:tabular-nums;font-weight:700}
+#sync{font-size:12px;color:var(--mut)}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px}
+button.pri{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.hero{background:var(--ink);color:#fff;border-radius:16px;padding:16px;border-left:8px solid var(--c);cursor:pointer}
+.hero small{opacity:.7}
+.hero .big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+.hero .team{font-size:20px;font-weight:700}
+.then{margin-top:10px;border-top:1px solid #ffffff2e;padding-top:8px;font-size:13px}
+.then div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.bar{position:sticky;top:0;background:var(--bg);padding:10px 0 6px;z-index:2}
+.tabs,.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}
+.tabs button{flex:1}
+.on{background:var(--ink)!important;color:#fff!important;border-color:var(--ink)!important}
+.chips button{white-space:nowrap;font-size:13px;padding:5px 10px;border-radius:99px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:6px}
+.m{display:grid;grid-template-columns:58px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;margin-bottom:6px;border-left:5px solid var(--c);padding:10px}
+.m .time{font-weight:800;font-variant-numeric:tabular-nums}
+.m .sub{font-size:12px;color:var(--mut)}
+.m .note{font-size:12px;margin-top:3px;white-space:pre-wrap;color:var(--warn)}
+.m.past{opacity:.6}
+.m.next{outline:2px solid var(--ink)}
+.score{font-size:20px;font-weight:800;text-align:right;min-width:44px}
+.tag{font-size:11px;font-weight:600;color:var(--warn)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;border-top:5px solid var(--c)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.avg{font-size:28px;font-weight:800}
+.six{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+.six button{padding:6px 0;text-align:center;font-size:12px;color:var(--mut)}
+.six b{display:block;font-size:16px;color:var(--ink)}
+.six .drop b{text-decoration:line-through;color:var(--mut)}
+.pre{white-space:pre-wrap;margin:8px 0;word-break:break-word}
+.mut{color:var(--mut);font-size:13px}
+.ov{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;justify-content:center;z-index:10}
+.ov.show{display:flex}
+#alert{z-index:11;align-items:center;padding:16px}
+.sheet{background:var(--card);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:18px;max-height:90vh;overflow:auto}
+#alert .sheet{border-radius:18px}
+label{display:block;font-size:12px;color:var(--mut);margin:12px 0 4px}
+input,textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px}
+textarea{min-height:100px}
+.act{display:flex;gap:8px;margin-top:14px}
+.act button{flex:1}
+.al{border-left:6px solid var(--c);padding:6px 10px;margin:10px 0;background:var(--bg);border-radius:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Lịch thi đấu 5 đội</h1><div id="sync"></div></div>
+    <div style="text-align:right"><div id="clock"></div><button id="bell" style="font-size:12px;padding:4px 8px">🔔 Bật chuông</button></div>
+  </header>
+  <div id="hero"></div>
+  <div class="bar">
+    <div class="tabs" id="tabs"></div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <main id="main"></main>
+</div>
+<div class="ov" id="edit"><div class="sheet" id="editBody"></div></div>
+<div class="ov" id="alert"><div class="sheet" id="alertBody"></div></div>
+
+<script>
+/* ===== CẤU HÌNH: dán URL Firebase Realtime Database vào giữa 2 dấu ngoặc kép =====
+   Ví dụ: "https://ten-du-an-default-rtdb.asia-southeast1.firebasedatabase.app"
+   Để trống = chỉ lưu trên máy này, người khác KHÔNG thấy.                          */
+const DB_URL = "";
+
+const DAY1 = "2026-12-05", DAY2 = "2026-12-06";
+const TEAMS = [
+ {id:"8386A",name:"EDS - Skylark",  lv:"Tiểu học", c:"#2e90fa", m:[
+  [24,1,"11:09","19881A - UNIS Hanoi IQ2"],[40,1,"11:57","30300C - DragonV26"],[53,1,"13:33","16620B - TAYMO SPARK"],
+  [93,1,"15:33","72548A - CGA1"],[116,2,"08:45","50574A - CGA2"],[134,2,"09:39","27215W - Resilience Wisdom"]]},
+ {id:"8386B",name:"EDS - Starlight",lv:"Tiểu học", c:"#9e77ed", m:[
+  [14,1,"10:39","50574A - CGA2"],[34,1,"11:39","72548A - CGA1"],[69,1,"14:21","2208B - MonkeyDog"],
+  [81,1,"14:57","30665E - Apec Trio TLV"],[109,1,"16:21","20259B - ALPHABOTS"],[122,2,"09:03","1729S - Legendary Champions"]]},
+ {id:"8386C",name:"EDS - Zenith",   lv:"Trung học",c:"#12b76a", m:[
+  [16,1,"10:45","19881U - UNIS Hanoi IQ 1"],[38,1,"11:51","2208B - MonkeyDog"],[54,1,"13:36","19881D - UNIS Hanoi IQ 6"],
+  [91,1,"15:27","30300C - DragonV26"],[115,2,"08:42","12184Z - Delta"],[127,2,"09:18","1729X - X-Ray"]]},
+ {id:"8386E",name:"EDS - Skyward",  lv:"Trung học",c:"#f79009", m:[
+  [19,1,"10:54","72548A - CGA1"],[46,1,"12:15","16789K - Doraemonster"],[61,1,"13:57","82018B - Polar Bear"],
+  [89,1,"15:21","64165V - H2DPAQ Star"],[104,1,"16:04","82018C - Eagle"],[126,2,"09:15","8132A - Concordia"]]},
+ {id:"62626V",name:"Lemon",         lv:"Trung học",c:"#eaaa08", m:[
+  [15,1,"10:42","19881P - UNIS Hanoi IQ 3"],[42,1,"12:03","19881D - UNIS Hanoi IQ 6"],[70,1,"14:24","9194V - TV-Elite Trưng Vương"],
+  [88,1,"15:18","19881B - UNIS Hanoi IQ4"],[111,2,"08:30","18458N - Ziva True North"],[129,2,"09:24","82858A - Flame Eds"]]}
+];
+const MATCHES = TEAMS.flatMap(t => t.m.map(([q,d,time,opp]) => ({key:"Q"+q,q,d,time,opp,team:t})));
+const MATCH_MIN = 3;                 // coi như trận đang diễn ra trong 3 phút
+const ALERT_AT = [10,3];             // popup khi còn 10 phút và 3 phút
+
+/* ---------- Lưu trữ & đồng bộ ---------- */
+const $ = id => document.getElementById(id);
+const load = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const save = (k,v) => { try { localStorage.setItem(k,JSON.stringify(v)) } catch {} };
+const base = DB_URL.replace(/\/+$/,"");
+let data = load("vex-data",{});
+let pending = load("vex-pending",{});   // thay đổi chưa gửi được (mất mạng)
+let online = false, sending = false;
+
+function setPath(obj,path,val){
+  const p = path.split("/").filter(Boolean);
+  if(!p.length) return val || {};
+  let o = obj;
+  p.slice(0,-1).forEach(k => { if(typeof o[k]!=="object" || !o[k]) o[k]={}; o=o[k]; });
+  if(val===null) delete o[p.at(-1)]; else o[p.at(-1)] = val;
+  return obj;
+}
+function applyPending(){ for(const [k,v] of Object.entries(pending)) data = setPath(data,k,v); }
+function write(changes){
+  Object.assign(pending,changes); applyPending();
+  save("vex-pending",pending); save("vex-data",data);
+  render(); flush();
+}
+async function flush(){
+  if(!base || sending || !Object.keys(pending).length) return status();
+  sending = true; status();
+  const batch = {...pending};
+  let ok = false;
+  try{
+    const r = await fetch(base+"/vex.json",{method:"PATCH",body:JSON.stringify(batch)});
+    ok = r.ok;
+    if(ok){ for(const k in batch) if(pending[k]===batch[k]) delete pending[k]; save("vex-pending",pending); }
+  }catch{}
+  sending = false; status();
+  if(ok && Object.keys(pending).length) flush();
+}
+function status(){
+  const n = Object.keys(pending).length;
+  $("sync").textContent = !base ? "⚠️ Chưa nối Firebase: chỉ lưu trên máy này"
+    : n ? `🟠 Đang chờ gửi ${n} thay đổi` : online ? "🟢 Đã đồng bộ" : "🔴 Mất kết nối, đang thử lại";
+}
+let es;
+function connect(){
+  if(!base) return status();
+  es?.close();
+  es = new EventSource(base+"/vex.json");
+  const on = e => {
+    const msg = JSON.parse(e.data);
+    if(e.type==="put") data = setPath(data,msg.path,msg.data);
+    else for(const [k,v] of Object.entries(msg.data)) data = setPath(data,msg.path+"/"+k,v);
+    online = true; applyPending(); save("vex-data",data); render(); status(); flush();
+  };
+  es.addEventListener("put",on);
+  es.addEventListener("patch",on);
+  es.onopen = () => { online = true; status(); };
+  es.onerror = () => { online = false; status(); };
+}
+setInterval(() => { flush(); if(es && es.readyState===2) connect(); }, 5000);
+addEventListener("online",() => { connect(); flush(); });
+document.addEventListener("visibilitychange",() => { if(!document.hidden){ connect(); tick(); wake(); } });
+
+/* ---------- Tiện ích ---------- */
+const esc = s => String(s ?? "").replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const md = k => data.m?.[k] || {};
+const timeOf = m => md(m.key).t || m.time;
+const startOf = m => new Date(`${m.d===1?DAY1:DAY2}T${timeOf(m)}:00+07:00`).getTime();
+const sorted = () => [...MATCHES].sort((a,b) => startOf(a)-startOf(b));
+const upcoming = () => sorted().filter(m => startOf(m)+MATCH_MIN*60000 > Date.now());
+const hasScore = m => typeof md(m.key).s === "number";
+const dayName = d => d===1 ? "Thứ Bảy 5/12" : "Chủ Nhật 6/12";
+function left(m){
+  const ms = startOf(m)-Date.now();
+  if(ms<=0) return "Đang đấu";
+  const s = Math.ceil(ms/1000), h = Math.floor(s/3600), mm = Math.floor(s%3600/60);
+  return h ? `còn ${h}g ${mm}p` : `còn ${mm}:${String(s%60).padStart(2,"0")}`;
+}
+function stats(t){
+  const list = MATCHES.filter(m => m.team===t).sort((a,b) => a.q-b.q);
+  const done = list.filter(hasScore).sort((a,b) => md(b.key).s-md(a.key).s);
+  const top = done.slice(0,5);
+  return {list, n:done.length, drop:done[5]?.key,
+    avg: top.length ? top.reduce((s,m) => s+md(m.key).s,0)/top.length : null};
+}
+
+/* ---------- Giao diện ---------- */
+let tab = "lich", filter = "all", heroKey = "";
+const TABS = {lich:"📅 Lịch",diem:"🏆 Điểm",note:"📝 Ghi chú"};
+
+function renderHero(){
+  const u = upcoming();
+  heroKey = u[0]?.key || "";
+  if(!u.length){ $("hero").innerHTML = `<div class="hero" style="--c:#fff"><div class="team">Đã hết lịch thi đấu 🎉</div></div>`; return; }
+  const m = u[0], n = md(m.key).n, tn = data.t?.[m.team.id]?.n;
+  $("hero").innerHTML = `<div class="hero" style="--c:${m.team.c}" data-m="${m.key}">
+    <small>TRẬN GẦN NHẤT · ${dayName(m.d)} · ${timeOf(m)}</small>
+    <div class="row"><div class="team">${esc(m.team.name)}</div><div class="big" id="cd">${left(m)}</div></div>
+    <div>${m.key} · ${m.team.id} đấu cùng ${esc(m.opp)}</div>
+    ${n?`<div class="pre">📌 ${esc(n)}</div>`:""}${tn?`<div class="pre">👥 ${esc(tn)}</div>`:""}
+    <div class="then"><small>Tiếp theo</small>${u.slice(1,4).map(x =>
+      `<div><span><span class="dot" style="--c:${x.team.c}"></span>${esc(x.team.name)} · ${x.key}</span><span>${x.d!==m.d?"6/12 ":""}${timeOf(x)}</span></div>`).join("")}</div>
+  </div>`;
+}
+function matchRow(m,nextKey){
+  const past = startOf(m)+MATCH_MIN*60000 <= Date.now(), x = md(m.key);
+  return `<button class="m ${past?"past":""} ${m.key===nextKey?"next":""}" style="--c:${m.team.c}" data-m="${m.key}">
+    <div><div class="time">${timeOf(m)}</div><div class="sub">${m.key}</div></div>
+    <div><b>${esc(m.team.name)}</b> <span class="sub">${m.team.id}</span>
+      <div class="sub">cùng ${esc(m.opp)}</div>${x.n?`<div class="note">📌 ${esc(x.n)}</div>`:""}</div>
+    <div class="score">${hasScore(m)?x.s:past?'<span class="tag">Nhập điểm</span>':"–"}</div></button>`;
+}
+function render(){
+  renderHero();
+  $("tabs").innerHTML = Object.entries(TABS).map(([k,v]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${v}</button>`).join("");
+  $("chips").style.display = tab==="lich" ? "flex" : "none";
+  $("chips").innerHTML = [{id:"all",name:"Tất cả"},...TEAMS].map(t =>
+    `<button data-f="${t.id}" class="${filter===t.id?"on":""}">${t.c?`<span class="dot" style="--c:${t.c}"></span>`:""}${esc(t.name.replace("EDS - ",""))}</button>`).join("");
+  let h = "";
+  if(tab==="lich"){
+    const nextKey = upcoming().find(m => filter==="all"||m.team.id===filter)?.key;
+    for(const d of [1,2]){
+      h += `<h2>${dayName(d)}</h2>` + sorted().filter(m => m.d===d && (filter==="all"||m.team.id===filter)).map(m => matchRow(m,nextKey)).join("");
+    }
+  } else if(tab==="diem"){
+    for(const lv of ["Tiểu học","Trung học"]){
+      h += `<h2>${lv} · trung bình 5 trận cao nhất</h2>`;
+      TEAMS.filter(t => t.lv===lv).map(t => [t,stats(t)]).sort((a,b) => (b[1].avg??-1)-(a[1].avg??-1)).forEach(([t,s]) => {
+        h += `<div class="card" style="--c:${t.c}"><div class="row">
+          <div><b>${esc(t.name)}</b><div class="mut">${t.id} · đã nhập ${s.n}/6${s.n<5?" · tạm tính":""}</div></div>
+          <div class="avg">${s.avg===null?"–":s.avg.toFixed(2)}</div></div>
+          <div class="six">${s.list.map(m => `<button data-m="${m.key}" class="${s.drop===m.key?"drop":""}">${m.key}<b>${hasScore(m)?md(m.key).s:"–"}</b></button>`).join("")}</div></div>`;
+      });
+    }
+    h += `<p class="mut">Đủ 6 trận: điểm bị gạch là điểm thấp nhất, không tính. Chưa đủ 5 trận: trung bình các trận đã nhập.</p>`;
+  } else {
+    h += `<h2>Ghi chú theo đội</h2>` + TEAMS.map(t => `<div class="card" style="--c:${t.c}"><div class="row">
+      <b>${esc(t.name)} <span class="mut">${t.id}</span></b><button data-t="${t.id}">Sửa</button></div>
+      <div class="pre">${esc(data.t?.[t.id]?.n) || '<span class="mut">Chưa có ghi chú</span>'}</div></div>`).join("");
+    const noted = sorted().filter(m => md(m.key).n);
+    h += `<h2>Ghi chú theo trận</h2>` + (noted.map(m => matchRow(m)).join("") || `<p class="mut">Bấm vào một trận ở tab Lịch để thêm ghi chú.</p>`);
+  }
+  $("main").innerHTML = h;
+}
+
+/* ---------- Sửa trận / đội (chỉ gửi trường bạn thật sự đổi) ---------- */
+let saveEdit = null;
+const closeEdit = () => { $("edit").classList.remove("show"); saveEdit = null; };
+function openSheet(html,onSave){
+  $("editBody").innerHTML = html + `<div class="act"><button data-close>Huỷ</button><button class="pri" data-save>Lưu</button></div>`;
+  $("edit").classList.add("show"); saveEdit = onSave;
+}
+function editMatch(key){
+  const m = MATCHES.find(x => x.key===key), x = md(key);
+  const s0 = hasScore(m)?String(x.s):"", n0 = x.n||"", t0 = timeOf(m);
+  openSheet(`<b>${key} · ${esc(m.team.name)}</b><div class="mut">${dayName(m.d)} · cùng ${esc(m.opp)}</div>
+    <label>Điểm</label><input id="fs" type="number" inputmode="numeric" min="0" step="1" value="${s0}">
+    <label>Ghi chú trận</label><textarea id="fn">${esc(n0)}</textarea>
+    <label>Giờ đấu (sửa nếu BTC đổi giờ)</label><input id="ft" type="time" value="${t0}">`, () => {
+    const s = $("fs").value.trim(), n = $("fn").value.trim(), t = $("ft").value, c = {};
+    if(s!==s0){
+      if(s!=="" && !(Number(s)>=0)){ alert("Điểm phải là số từ 0 trở lên"); return false; }
+      c[`m/${key}/s`] = s==="" ? null : Number(s);
+    }
+    if(n!==n0) c[`m/${key}/n`] = n || null;
+    if(t && t!==t0) c[`m/${key}/t`] = t===m.time ? null : t;
+    if(Object.keys(c).length) write(c);
+  });
+}
+function editTeam(id){
+  const t = TEAMS.find(x => x.id===id), n0 = data.t?.[id]?.n || "";
+  openSheet(`<b>Ghi chú đội ${esc(t.name)}</b><textarea id="fn" style="margin-top:12px;min-height:180px">${esc(n0)}</textarea>`, () => {
+    const n = $("fn").value.trim();
+    if(n!==n0) write({[`t/${id}/n`]: n || null});
+  });
+}
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-m],[data-t],[data-tab],[data-f],[data-close],[data-save],[data-ok]");
+  if(!el) return;
+  const d = el.dataset;
+  if(d.m) editMatch(d.m);
+  else if(d.t) editTeam(d.t);
+  else if(d.tab){ tab = d.tab; render(); }
+  else if(d.f){ filter = d.f; render(); }
+  else if("close" in d) closeEdit();
+  else if("save" in d){ if(saveEdit && saveEdit()!==false) closeEdit(); }
+  else if("ok" in d) $("alert").classList.remove("show");
+});
+
+/* ---------- Popup nhắc trận ---------- */
+const alerted = new Set(load("vex-alerted",[]));
+let audio, lock, soundOn = false;
+async function wake(){ if(soundOn) try { lock = await navigator.wakeLock?.request("screen") } catch {} }
+function beep(){
+  navigator.vibrate?.([300,150,300]);
+  if(!audio) return;
+  [0,.35,.7].forEach(d => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.connect(g).connect(audio.destination); o.frequency.value = 880; g.gain.value = .25;
+    o.start(audio.currentTime+d); o.stop(audio.currentTime+d+.2);
+  });
+}
+$("bell").onclick = () => {
+  audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+  audio.resume(); soundOn = true; wake(); beep();
+  $("bell").textContent = "🔔 Đã bật";
+};
+function popup(list,title){
+  $("alertBody").innerHTML = `<b style="font-size:18px">${title}</b>` + list.map(m => `<div class="al" style="--c:${m.team.c}">
+    <b>${esc(m.team.name)}</b> (${m.team.id}) · <b>${left(m)}</b><br>${m.key} lúc ${timeOf(m)} · cùng ${esc(m.opp)}
+    ${md(m.key).n?`<div class="pre">📌 ${esc(md(m.key).n)}</div>`:""}</div>`).join("")
+    + `<div class="act"><button class="pri" data-ok>Đã rõ</button></div>`;
+  $("alert").classList.add("show");
+}
+function checkAlerts(){
+  const due = [];
+  for(const m of MATCHES){
+    const mins = (startOf(m)-Date.now())/60000;
+    if(mins<=0) continue;
+    const hit = ALERT_AT.filter(a => mins<=a);
+    const fresh = hit.filter(a => !alerted.has(`${m.key}@${timeOf(m)}-${a}`));
+    if(fresh.length){ due.push(m); hit.forEach(a => alerted.add(`${m.key}@${timeOf(m)}-${a}`)); }
+  }
+  if(!due.length) return false;
+  save("vex-alerted",[...alerted]);
+  // gom mọi trận trong 10 phút tới vào một popup
+  popup(sorted().filter(m => { const x=(startOf(m)-Date.now())/60000; return x>0 && x<=ALERT_AT[0]; }), "⏰ Sắp tới lượt");
+  beep();
+  return true;
+}
+function tick(){
+  $("clock").textContent = new Date().toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour12:false});
+  const m = upcoming()[0];
+  if((m?.key||"")!==heroKey) render(); else if(m) $("cd").textContent = left(m);
+  checkAlerts();
+}
+let lastMin = 0;
+setInterval(() => {
+  tick();
+  const min = Math.floor(Date.now()/60000);
+  if(min!==lastMin){ lastMin = min; render(); }
+},1000);
+
+render(); status(); connect(); tick();
+if(!$("alert").classList.contains("show") && upcoming().length) popup(upcoming().slice(0,1),"Đội thi đấu tiếp theo");
+</script>
+</body>
+</html>
