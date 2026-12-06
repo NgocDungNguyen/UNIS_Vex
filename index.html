@@ -251,7 +251,7 @@ function syncLine(){
   const hm = x => new Date(x).toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",hour12:false});
   const due = checks().filter(c => c <= Date.now()-3*60000).at(-1), next = checks().find(c => c > Date.now());
   const inFin = Date.now()>=FINAL_START && Date.now()<=FINAL_END, mins = Math.floor((Date.now()-at)/60000);
-  const old = inFin ? mins>=3 : due !== undefined && at < due-60000, t = hm(at);
+  const old = inFin ? mins>=5 : due !== undefined && at < due-60000, t = hm(at);
   return `<p class="mut">${old?"⚠️":"🟢"} Điểm BTC lúc <b>${t}</b> · ${s?.at?esc(s.src):"bản chụp"}${s?.err?` · lỗi API: ${esc(s.err)}`:""}${old?(inFin?` · ${mins} phút chưa cập nhật, kiểm tra tab VEX`:` · LỠ mốc ${hm(due)}`):""}${!inFin&&next?` · mốc tiếp ${hm(next)}`:""}</p>`;
 }
 const dayName = d => d===1 ? "Thứ Bảy 5/12" : "Chủ Nhật 6/12";
@@ -438,9 +438,9 @@ async function vexBridge(APP, CHECKS, UNTIL){
   }
   let todo=CHECKS.filter(t=>t>Date.now()), busy=false;
   async function go(){
-    busy=true; todo=todo.filter(t=>t>Date.now());
+    busy=true; const t0=Date.now(); todo=todo.filter(t=>t>Date.now());
     let ok=false; try{ ok=await run(); }catch(e){ console.warn(e); }
-    if(!ok || Date.now()<UNTIL-60000){ todo.push(Date.now()+60000); todo.sort((a,b)=>a-b); }   // chung kết: kiểm tra mỗi phút đến hết giờ
+    if(!ok){ todo.push(Date.now()+60000); todo.sort((a,b)=>a-b); } else if(Date.now()<UNTIL-120000){ todo.push(t0+120000); todo.sort((a,b)=>a-b); }   // chung kết: đúng mỗi 2 phút đến hết giờ
     busy=false;
   }
   clearInterval(window.__eds);
