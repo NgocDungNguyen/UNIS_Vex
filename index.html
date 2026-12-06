@@ -56,6 +56,10 @@ input,textarea{width:100%;font:inherit;font-size:16px;border:1px solid var(--lin
 textarea{min-height:100px}
 .act{display:flex;gap:8px;margin-top:14px}
 .act button{flex:1}
+.sk{width:100%;border-collapse:collapse;font-size:13px;text-align:center}
+.sk th{font-size:10px;color:var(--mut);padding:4px 2px;vertical-align:bottom;overflow-wrap:anywhere}
+.sk td{padding:8px 2px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.sk td:first-child,.sk th:first-child{text-align:left}
 .al{border-left:6px solid var(--c);padding:6px 10px;margin:10px 0;background:var(--bg);border-radius:8px}
 </style>
 </head>
@@ -96,6 +100,12 @@ const TEAMS = [
 ];
 const MATCHES = TEAMS.flatMap(t => t.m.map(([q,d,time,opp]) => ({key:"Q"+q,q,d,time,opp,team:t})));
 const MATCH_MIN = 3;                 // coi như trận đang diễn ra trong 3 phút
+/* ---------- Điểm BTC: bản chụp lúc 08:37 ngày 6/12, dùng khi chưa có dữ liệu mới hơn ---------- */
+const SEED_AT = new Date("2026-12-06T08:37:00+07:00").getTime();
+const SEED_SCORE = {Q14:144,Q15:120,Q16:120,Q19:246,Q24:56,Q34:191,Q38:112,Q40:174,Q42:126,Q46:197,Q53:74,Q54:111,
+  Q61:210,Q69:138,Q70:282,Q81:110,Q88:135,Q89:216,Q91:179,Q93:146,Q104:231,Q109:190,Q111:288};
+// [Driver Attempts, Driver Highscore, Programming Attempts, Programming Highscore, Total Highscore]
+const SEED_SKILL = {"8386A":[1,48,0,0,48],"8386B":[3,44,0,0,44],"8386C":[3,112,1,16,128],"8386E":[2,80,1,16,96],"62626V":[3,152,3,116,268]};
 const ALERT_AT = [10,3];             // popup khi còn 10 phút và 3 phút
 
 /* ---------- Lưu trữ & đồng bộ ---------- */
@@ -185,7 +195,15 @@ const timeOf = m => md(m.key).t || m.time;
 const startOf = m => new Date(`${m.d===1?DAY1:DAY2}T${timeOf(m)}:00+07:00`).getTime();
 const sorted = () => [...MATCHES].sort((a,b) => startOf(a)-startOf(b));
 const upcoming = () => sorted().filter(m => startOf(m)+MATCH_MIN*60000 > Date.now());
-const hasScore = m => typeof md(m.key).s === "number";
+const official = m => data.o?.[m.key] ?? SEED_SCORE[m.key];       // điểm BTC được ưu tiên
+const scoreOf = m => official(m) ?? md(m.key).s;
+const hasScore = m => typeof scoreOf(m) === "number";
+const skillOf = id => data.sk?.[id] ?? SEED_SKILL[id];
+function syncLine(){
+  const s = data.meta?.sync, at = s?.at || SEED_AT, old = Date.now()-at > 3*60000;
+  const t = new Date(at).toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",hour12:false});
+  return `<p class="mut">${old?"⚠️":"🟢"} Điểm BTC lúc <b>${t}</b> · ${s?.at?esc(s.src):"bản chụp"}${s?.err?` · lỗi API: ${esc(s.err)}`:""}${old?" · chưa tự cập nhật":""}</p>`;
+}
 const dayName = d => d===1 ? "Thứ Bảy 5/12" : "Chủ Nhật 6/12";
 function left(m){
   const ms = startOf(m)-Date.now();
@@ -195,15 +213,16 @@ function left(m){
 }
 function stats(t){
   const list = MATCHES.filter(m => m.team===t).sort((a,b) => a.q-b.q);
-  const done = list.filter(hasScore).sort((a,b) => md(b.key).s-md(a.key).s);
-  const top = done.slice(0,5);
-  return {list, n:done.length, drop:done[5]?.key,
-    avg: top.length ? top.reduce((s,m) => s+md(m.key).s,0)/top.length : null};
+  const done = list.filter(hasScore).sort((a,b) => scoreOf(b)-scoreOf(a));
+  // giống BTC: từ 2 trận trở lên thì bỏ 1 trận thấp nhất (đủ 6 trận = trung bình 5 trận cao nhất)
+  const top = done.length>1 ? done.slice(0,-1) : done;
+  return {list, n:done.length, drop:done.length>1?done.at(-1).key:null,
+    avg: top.length ? top.reduce((s,m) => s+scoreOf(m),0)/top.length : null};
 }
 
 /* ---------- Giao diện ---------- */
 let tab = "lich", filter = "all", heroKey = "";
-const TABS = {lich:"📅 Lịch",diem:"🏆 Điểm",note:"📝 Ghi chú"};
+const TABS = {lich:"📅 Lịch",diem:"🏆 Điểm",skill:"🤖 Skills",note:"📝 Ghi chú"};
 
 function renderHero(){
   const u = upcoming();
@@ -225,7 +244,7 @@ function matchRow(m,nextKey){
     <div><div class="time">${timeOf(m)}</div><div class="sub">${m.key}</div></div>
     <div><b>${esc(m.team.name)}</b> <span class="sub">${m.team.id}</span>
       <div class="sub">cùng ${esc(m.opp)}</div>${x.n?`<div class="note">📌 ${esc(x.n)}</div>`:""}</div>
-    <div class="score">${hasScore(m)?x.s:past?'<span class="tag">Nhập điểm</span>':"–"}</div></button>`;
+    <div class="score">${hasScore(m)?scoreOf(m):past?'<span class="tag">Nhập điểm</span>':"–"}</div></button>`;
 }
 function render(){
   renderHero();
@@ -239,17 +258,24 @@ function render(){
     for(const d of [1,2]){
       h += `<h2>${dayName(d)}</h2>` + sorted().filter(m => m.d===d && (filter==="all"||m.team.id===filter)).map(m => matchRow(m,nextKey)).join("");
     }
+  } else if(tab==="skill"){
+    h += syncLine() + `<div class="card" style="--c:#14171f;padding:6px;overflow-x:auto"><table class="sk"><thead><tr><th>Đội</th><th>Driver Attempts</th><th>Driver Highscore</th><th>Programming Attempts</th><th>Programming Highscore</th><th>Total Highscore</th></tr></thead><tbody>`
+      + TEAMS.map(t => [t,skillOf(t.id)]).sort((a,b) => (b[1]?.[4]??-1)-(a[1]?.[4]??-1)).map(([t,v]) =>
+        `<tr><td><span class="dot" style="--c:${t.c}"></span><b>${esc(t.name.replace("EDS - ",""))}</b><br><span class="mut">${t.id}</span></td>${[0,1,2,3,4].map(i => `<td>${i===4?"<b>":""}${v?esc(v[i]):"–"}${i===4?"</b>":""}</td>`).join("")}</tr>`).join("")
+      + `</tbody></table></div><button data-bridge>📋 Sao chép mã cập nhật từ trang VEX</button>
+      <p class="mut">Chỉ cần khi server chưa có token API. Trên máy tính: mở trang giải ở events.vex.com → F12 → Console → dán mã → Enter, rồi để nguyên 2 tab. Nhớ nhập PIN trên tab web này.</p>`;
   } else if(tab==="diem"){
+    h += syncLine();
     for(const lv of ["Tiểu học","Trung học"]){
       h += `<h2>${lv} · trung bình 5 trận cao nhất</h2>`;
       TEAMS.filter(t => t.lv===lv).map(t => [t,stats(t)]).sort((a,b) => (b[1].avg??-1)-(a[1].avg??-1)).forEach(([t,s]) => {
         h += `<div class="card" style="--c:${t.c}"><div class="row">
-          <div><b>${esc(t.name)}</b><div class="mut">${t.id} · đã nhập ${s.n}/6${s.n<5?" · tạm tính":""}</div></div>
+          <div><b>${esc(t.name)}</b><div class="mut">${t.id} · có điểm ${s.n}/6${s.n<6?" · tạm tính":""}</div></div>
           <div class="avg">${s.avg===null?"–":s.avg.toFixed(2)}</div></div>
-          <div class="six">${s.list.map(m => `<button data-m="${m.key}" class="${s.drop===m.key?"drop":""}">${m.key}<b>${hasScore(m)?md(m.key).s:"–"}</b></button>`).join("")}</div></div>`;
+          <div class="six">${s.list.map(m => `<button data-m="${m.key}" class="${s.drop===m.key?"drop":""}">${m.key}<b>${hasScore(m)?scoreOf(m):"–"}</b></button>`).join("")}</div></div>`;
       });
     }
-    h += `<p class="mut">Đủ 6 trận: điểm bị gạch là điểm thấp nhất, không tính. Chưa đủ 5 trận: trung bình các trận đã nhập.</p>`;
+    h += `<p class="mut">Điểm bị gạch là trận thấp nhất, không tính (giống bảng xếp hạng BTC). Đủ 6 trận = trung bình 5 trận cao nhất.</p>`;
   } else {
     h += `<h2>Ghi chú theo đội</h2>` + TEAMS.map(t => `<div class="card" style="--c:${t.c}"><div class="row">
       <b>${esc(t.name)} <span class="mut">${t.id}</span></b><button data-t="${t.id}">Sửa</button></div>
@@ -271,7 +297,7 @@ function editMatch(key){
   const m = MATCHES.find(x => x.key===key), x = md(key);
   const s0 = hasScore(m)?String(x.s):"", n0 = x.n||"", t0 = timeOf(m);
   openSheet(`<b>${key} · ${esc(m.team.name)}</b><div class="mut">${dayName(m.d)} · cùng ${esc(m.opp)}</div>
-    <label>Điểm</label><input id="fs" type="number" inputmode="numeric" min="0" step="1" value="${s0}">
+    ${official(m)!==undefined?`<p class="pre">Điểm BTC: <b>${official(m)}</b> (được ưu tiên hơn điểm nhập tay)</p>`:""}<label>Điểm nhập tay</label><input id="fs" type="number" inputmode="numeric" min="0" step="1" value="${s0}">
     <label>Ghi chú trận</label><textarea id="fn">${esc(n0)}</textarea>
     <label>Giờ đấu (sửa nếu BTC đổi giờ)</label><input id="ft" type="time" value="${t0}">`, () => {
     const s = $("fs").value.trim(), n = $("fn").value.trim(), t = $("ft").value, c = {};
@@ -294,7 +320,7 @@ function editTeam(id){
 
 $("pin").onclick = askPin;
 document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-m],[data-t],[data-tab],[data-f],[data-close],[data-save],[data-ok]");
+  const el = e.target.closest("[data-m],[data-t],[data-tab],[data-f],[data-close],[data-save],[data-ok],[data-bridge]");
   if(!el) return;
   const d = el.dataset;
   if(d.m || d.t){
@@ -303,10 +329,51 @@ document.addEventListener("click", async e => {
   }
   else if(d.tab){ tab = d.tab; render(); }
   else if(d.f){ filter = d.f; render(); }
+  else if("bridge" in d){
+    if(locked && !pin && !(await askPin())) return;
+    try{ await navigator.clipboard.writeText(bridgeCode()); el.textContent = "✅ Đã sao chép"; }
+    catch{ prompt("Sao chép đoạn mã này:", bridgeCode()); }
+  }
   else if("close" in d) closeEdit();
   else if("save" in d){ if(saveEdit && saveEdit()!==false) closeEdit(); }
   else if("ok" in d) $("alert").classList.remove("show");
 });
+
+/* ---------- Dự phòng không cần token: đọc trang VEX đang mở rồi gửi về web này mỗi 60 giây ---------- */
+async function vexBridge(APP){
+  const T=["8386A","8386B","8386C","8386E","62626V"];
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const click=name=>{const a=[...document.querySelectorAll("a")].find(a=>a.textContent.trim()===name); a?.click(); return !!a;};
+  const tables=()=>[...document.querySelectorAll("table")].map(t=>[...t.rows].map(r=>[...r.cells].map(c=>c.textContent.replace(/\s+/g," ").trim())));
+  const win=window.open(APP,"eds-lich");
+  async function run(){
+    const scores={}, skills={};
+    click("Results"); await wait(1500);
+    click("Skills"); await wait(2500);
+    for(const rows of tables()) if(/Driver\s*Attempts/i.test((rows[0]||[]).join("|")))
+      for(const r of rows.slice(1)) if(T.includes(r[1])) skills[r[1]]=r.slice(3,8).map(Number);
+    click("Division 1"); await wait(2500);
+    [...document.querySelectorAll("button")].find(b=>b.textContent.trim()==="Show Matches")?.click(); await wait(800);
+    for(const rows of tables()) if(/Red Team/i.test((rows[0]||[]).join("|")))
+      for(const r of rows.slice(1)){ const m=(r[0]||"").match(/TeamWork #(\d+)/i); if(!m) continue;
+        for(const [team,s] of [[r[1],r[2]],[r[3],r[4]]]) if(T.includes(team)&&Number(s)>0) scores[team+":Q"+m[1]]=Number(s); }
+    win?.postMessage({type:"vex",scores,skills},APP);
+    console.log(new Date().toLocaleTimeString(),"đã gửi",Object.keys(scores).length,"điểm trận,",Object.keys(skills).length,"đội skills",win?"":"(CHƯA mở được web, cho phép popup rồi dán lại)");
+  }
+  clearInterval(window.__eds); window.__eds=setInterval(run,60000); await run();
+}
+addEventListener("message", e => {
+  if(e.origin!=="https://events.vex.com" || e.data?.type!=="vex") return;
+  const {scores={},skills={}} = e.data, c = {};
+  for(const [k,v] of Object.entries(scores)){
+    const [code,key] = k.split(":");
+    if(MATCHES.some(m => m.key===key && m.team.id===code) && Number.isFinite(v) && v>0 && data.o?.[key]!==v) c["o/"+key] = v;
+  }
+  for(const [code,v] of Object.entries(skills))
+    if(TEAMS.some(t => t.id===code) && Array.isArray(v) && v.length===5 && v.every(Number.isFinite) && JSON.stringify(data.sk?.[code])!==JSON.stringify(v)) c["sk/"+code] = v;
+  if(Object.keys(scores).length || Object.keys(skills).length){ c["meta/sync"] = {at:Date.now(),src:"trang VEX"}; write(c); }
+});
+const bridgeCode = () => `(${vexBridge.toString()})(${JSON.stringify(location.origin+"/")})`;
 
 /* ---------- Popup nhắc trận ---------- */
 const alerted = new Set(load("vex-alerted",[]));
