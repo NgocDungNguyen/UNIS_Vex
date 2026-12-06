@@ -60,6 +60,13 @@ textarea{min-height:100px}
 .sk th{font-size:9px;color:var(--mut);padding:4px 2px;vertical-align:bottom;letter-spacing:-.02em}
 .sk td{padding:8px 2px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .sk td:first-child,.sk th:first-child{text-align:left}
+.fm{display:grid;grid-template-columns:54px 1fr auto;gap:8px;align-items:center;padding:10px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--line);border-radius:12px}
+.fm.ours{border-left-color:var(--c)}
+.fm.hot{background:#fee4e2;border-color:#f04438;border-left-color:#d92d20}
+.fm .no{font-weight:700;font-size:13px}.fm .vs{font-size:14px}.fm .sc{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+.fm.hot .sc{color:#b42318}.fm.todo .sc{color:var(--mut);font-weight:400}
+#bigbar{display:none;margin:8px 0;padding:10px 12px;background:#d92d20;color:#fff;border-radius:12px;font-weight:600;font-size:14px;cursor:pointer}
+#bigbar.show{display:block}
 .al{border-left:6px solid var(--c);padding:6px 10px;margin:10px 0;background:var(--bg);border-radius:8px}
 </style>
 </head>
@@ -71,6 +78,7 @@ textarea{min-height:100px}
   </header>
   <div id="hero"></div>
   <div class="bar">
+    <div id="bigbar" data-tab="fin"></div>
     <div class="tabs" id="tabs"></div>
     <div class="chips" id="chips"></div>
   </div>
@@ -203,6 +211,36 @@ const skillOf = id => data.sk?.[id] ?? SEED_SKILL[id];
 const SEED_RANK = {"8386A":[26,48,131,27,35],"8386B":[17,48,166,28,35],"8386C":[24,48,137,17,35],"8386E":[2,48,226,22,35],"62626V":[6,48,208,1,35]};
 const SEED_HIST = {"0839":[26,27,17,28,24,17,2,22,6,1]};
 const rankOf = id => data.rk?.[id] ?? SEED_RANK[id];
+/* ---------- Chung kết (Finals): bản chụp lúc 11:19, mới hơn thì lấy từ trang VEX ---------- */
+const BIG = 200;                                   // cảnh báo khi điểm một trận lớn hơn mức này
+const FINAL_START = new Date(DAY2+"T11:00:00+07:00").getTime(), FINAL_END = new Date(DAY2+"T14:30:00+07:00").getTime();
+const SEED_FINALS = Object.fromEntries(`1-1|19881A|UNIS Hanoi IQ 2|19881C|UNIS Hanoi IQ 5|21|11:09
+1-2|1729H|Hexobot|19881E|UNIS Hanoi IQ 7|72|11:10
+1-3|19881B|UNIS Hanoi IQ 4|19881U|UNIS Hanoi IQ 1|6|11:12
+1-4|19881P|UNIS Hanoi IQ 3|16620B|TAYMO SPARK|18|11:13
+1-5|96852A|EVO STAR|24080K|BEEBOTX|46|11:16
+1-6|1729X|X-Ray|79745D|Lioneers IQ|60|11:18
+1-7|8132A|Concordia|22017A|VT_Innovation|0|
+1-8|72134A|Trường Tiểu học Phong Châu|16620A|TAYMO IRONWAVE|0|
+1-9|1729S|Legendary Champions|19881D|UNIS Hanoi IQ 6|0|
+1-10|24684V|Menty|2208B|MonkeyDog|0|
+1-11|64165S|Lapiece|82858A|Flame|0|
+1-12|64165V|H²DPAQ STAR|8386C|EDS – Zenith|0|
+1-13|8386A|EDS – Skylark|38968H|Nova|0|
+1-14|82018A|DRAGON|8386B|EDS – Starlight|0|
+1-15|30665E|Apec Trio TLV|27215W|Resilience Wisdom|0|
+1-16|82018C|Eagle|50574A|CGA2|0|
+1-17|72548A|CGA1|68911V|WAV|0|
+1-18|20259B|ALPHABOTS|12184Z|Delta|0|
+1-19|13863Z|PNK OrbitX|30300C|DragonV26|0|
+1-20|2208A|Vector|62626V|Lemon|0|
+1-21|1917V|TV-GOLDEN GEARS|13863J|Resilience|0|
+1-22|16789K|Doraemonster|82018B|Polar Bear|0|
+1-23|8386E|EDS – Skyward|9194V|TV-ELITE|0|`.split("\n").map(l => { const p = l.split("|"); return [p[0], [p[1],p[2],p[3],p[4],+p[5],p[6]]]; }));
+// [mã đội A, tên A, mã đội B, tên B, điểm, giờ]
+const finals = () => Object.entries({...SEED_FINALS, ...(data.f||{})}).map(([k,v]) => ({key:k, r:+k.split("-")[0], n:+k.split("-")[1], a:v[0], an:v[1], b:v[2], bn:v[3], s:v[4], t:v[5]}))
+  .sort((x,y) => x.r-y.r || x.n-y.n);
+const ours = f => TEAMS.find(t => t.id===f.a || t.id===f.b);
 // Mốc check: 5 phút trước và 5 phút sau mỗi trận ngày 6/12, thêm 15 phút sau trận cuối và 10:35 (sau khi đóng sân Skills)
 function checks(){
   const starts = MATCHES.filter(m => m.d===2).map(startOf);
@@ -212,8 +250,9 @@ function syncLine(){
   const s = data.meta?.sync, at = s?.at || SEED_AT;
   const hm = x => new Date(x).toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",hour12:false});
   const due = checks().filter(c => c <= Date.now()-3*60000).at(-1), next = checks().find(c => c > Date.now());
-  const old = due !== undefined && at < due-60000, t = hm(at);
-  return `<p class="mut">${old?"⚠️":"🟢"} Điểm BTC lúc <b>${t}</b> · ${s?.at?esc(s.src):"bản chụp"}${s?.err?` · lỗi API: ${esc(s.err)}`:""}${old?` · LỠ mốc ${hm(due)}`:""}${next?` · mốc tiếp ${hm(next)}`:""}</p>`;
+  const inFin = Date.now()>=FINAL_START && Date.now()<=FINAL_END, mins = Math.floor((Date.now()-at)/60000);
+  const old = inFin ? mins>=3 : due !== undefined && at < due-60000, t = hm(at);
+  return `<p class="mut">${old?"⚠️":"🟢"} Điểm BTC lúc <b>${t}</b> · ${s?.at?esc(s.src):"bản chụp"}${s?.err?` · lỗi API: ${esc(s.err)}`:""}${old?(inFin?` · ${mins} phút chưa cập nhật, kiểm tra tab VEX`:` · LỠ mốc ${hm(due)}`):""}${!inFin&&next?` · mốc tiếp ${hm(next)}`:""}</p>`;
 }
 const dayName = d => d===1 ? "Thứ Bảy 5/12" : "Chủ Nhật 6/12";
 function left(m){
@@ -233,7 +272,7 @@ function stats(t){
 
 /* ---------- Giao diện ---------- */
 let tab = "lich", filter = "all", heroKey = "";
-const TABS = {lich:"📅 Lịch",diem:"🏆 Điểm",skill:"🤖 Skills",note:"📝 Ghi chú"};
+const TABS = {lich:"📅 Lịch",fin:"🏁 Finals",diem:"🏆 Điểm",skill:"🤖 Skills",note:"📝 Ghi chú"};
 
 function renderHero(){
   const u = upcoming();
@@ -258,7 +297,7 @@ function matchRow(m,nextKey){
     <div class="score">${hasScore(m)?scoreOf(m):past?'<span class="tag">Nhập điểm</span>':"–"}</div></button>`;
 }
 function render(){
-  renderHero();
+  renderHero(); renderBig();
   $("tabs").innerHTML = Object.entries(TABS).map(([k,v]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${v}</button>`).join("");
   $("chips").style.display = tab==="lich" ? "flex" : "none";
   $("chips").innerHTML = [{id:"all",name:"Tất cả"},...TEAMS].map(t =>
@@ -269,6 +308,15 @@ function render(){
     for(const d of [1,2]){
       h += `<h2>${dayName(d)}</h2>` + sorted().filter(m => m.d===d && (filter==="all"||m.team.id===filter)).map(m => matchRow(m,nextKey)).join("");
     }
+  } else if(tab==="fin"){
+    const L = finals(), done = L.filter(f => f.s>0), mine = L.filter(ours);
+    const row = f => { const t = ours(f); return `<div class="fm ${t?"ours":""} ${f.s>BIG?"hot":""} ${f.s>0?"":"todo"}" style="--c:${t?t.c:"#d0d5dd"}">
+      <div class="no">#${f.key}<div class="mut">${esc(f.t||"")}</div></div>
+      <div class="vs"><b>${esc(f.an||f.a)}</b> <span class="mut">${esc(f.a)}</span><br><b>${esc(f.bn||f.b)}</b> <span class="mut">${esc(f.b)}</span></div>
+      <div class="sc">${f.s>0?(f.s>BIG?"🔥 ":"")+f.s:"–"}</div></div>`; };
+    h += syncLine() + `<p class="mut">Đã đấu ${done.length}/${L.length} cặp · cao nhất ${done.length?Math.max(...done.map(f => f.s)):"–"} · cảnh báo khi trên ${BIG} điểm</p>`
+      + `<h2>Đội của bạn</h2>` + mine.map(row).join("")
+      + `<h2>Tất cả các trận</h2>` + L.map(row).join("");
   } else if(tab==="skill"){
     h += syncLine() + `<div class="card" style="--c:#14171f;padding:6px;overflow-x:auto"><table class="sk"><thead><tr><th>Đội</th><th>Driver Attempts</th><th>Driver Highscore</th><th>Programming Attempts</th><th>Programming Highscore</th><th>Total Highscore</th></tr></thead><tbody>`
       + TEAMS.map(t => [t,skillOf(t.id)]).sort((a,b) => (b[1]?.[4]??-1)-(a[1]?.[4]??-1)).map(([t,v]) =>
@@ -357,7 +405,7 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- Dự phòng không cần token: đọc trang VEX đang mở, gửi về web này theo các mốc giờ ---------- */
-async function vexBridge(APP, CHECKS){
+async function vexBridge(APP, CHECKS, UNTIL){
   const T=["8386A","8386B","8386C","8386E","62626V"];
   // chờ bằng MessageChannel để không bị Chrome làm chậm khi tab chạy ngầm
   const wait=ms=>new Promise(r=>{const end=Date.now()+ms,c=new MessageChannel(); c.port1.onmessage=()=>Date.now()>=end?r():c.port2.postMessage(0); c.port2.postMessage(0);});
@@ -366,7 +414,7 @@ async function vexBridge(APP, CHECKS){
   const hm=t=>new Date(t).toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit",hour12:false});
   const win=window.open(APP,"eds-lich");          // chỉ mở 1 lần lúc dán mã
   async function run(){
-    const scores={}, skills={}, skillRank={}, teamRank={};
+    const scores={}, skills={}, skillRank={}, teamRank={}, finals={}, names={};
     click("Results"); await wait(1500);
     click("Skills"); await wait(2500);
     for(const rows of tables()) if(/Driver\s*Attempts/i.test((rows[0]||[]).join("|")))
@@ -377,19 +425,22 @@ async function vexBridge(APP, CHECKS){
       const head=(rows[0]||[]).join("|");
       if(/Red Team/i.test(head)) for(const r of rows.slice(1)){ const m=(r[0]||"").match(/TeamWork #(\d+)/i); if(!m) continue;
         for(const [team,s] of [[r[1],r[2]],[r[3],r[4]]]) if(T.includes(team)&&Number(s)>0) scores[team+":Q"+m[1]]=Number(s); }
-      if(/Avg\.\s*Points/i.test(head)) for(const r of rows.slice(1)) if(T.includes(r[1])) teamRank[r[1]]=[Number(r[0]),rows.length-1,Number(r[3])];
+      if(/Avg\.\s*Points/i.test(head)) for(const r of rows.slice(1)){ names[r[1]]=r[2]; if(T.includes(r[1])) teamRank[r[1]]=[Number(r[0]),rows.length-1,Number(r[3])]; }
+      if(/Red Team/i.test(head)) for(const r of rows.slice(1)){ const m=(r[0]||"").match(/^Match #(\d+)-(\d+)(?:\s+\S+\s+\S+\s+at\s+(\d+):(\d+)\s*(AM|PM))?/i); if(!m) continue;
+        const h=m[3]?String((+m[3]%12)+(/pm/i.test(m[5])?12:0)).padStart(2,"0")+":"+m[4]:""; finals[m[1]+"-"+m[2]]=[r[1],r[3],Number(r[2])||0,h]; }
     }
-    const ok=Object.keys(scores).length>0;
+    for(const v of Object.values(finals)) v.splice(1,0,names[v[0]]||""), v.splice(3,0,names[v[2]]||"");
+    const ok=Object.keys(scores).length>0||Object.keys(finals).length>0;
     if(!win || win.closed) console.warn("Tab web đã đóng hoặc bị chặn popup: dán lại mã");
-    else if(ok) win.postMessage({type:"vex",scores,skills,skillRank,teamRank},APP);
-    console.log(hm(Date.now()), ok?"đã gửi "+Object.keys(scores).length+" điểm trận":"KHÔNG đọc được bảng, thử lại sau 1 phút", "| mốc tiếp:", todo[0]?hm(todo[0]):"hết");
+    else if(ok) win.postMessage({type:"vex",scores,skills,skillRank,teamRank,finals},APP);
+    console.log(hm(Date.now()), ok?"đã gửi "+Object.keys(scores).length+" điểm vòng loại, "+Object.keys(finals).filter(k=>finals[k][4]>0).length+"/"+Object.keys(finals).length+" cặp chung kết":"KHÔNG đọc được bảng, thử lại sau 1 phút", "| mốc tiếp:", todo[0]?hm(todo[0]):"hết");
     return ok;
   }
   let todo=CHECKS.filter(t=>t>Date.now()), busy=false;
   async function go(){
     busy=true; todo=todo.filter(t=>t>Date.now());
     let ok=false; try{ ok=await run(); }catch(e){ console.warn(e); }
-    if(!ok){ todo.push(Date.now()+60000); todo.sort((a,b)=>a-b); }
+    if(!ok || Date.now()<UNTIL-60000){ todo.push(Date.now()+60000); todo.sort((a,b)=>a-b); }   // chung kết: kiểm tra mỗi phút đến hết giờ
     busy=false;
   }
   clearInterval(window.__eds);
@@ -399,11 +450,18 @@ async function vexBridge(APP, CHECKS){
 }
 addEventListener("message", e => {
   if(e.origin!=="https://events.vex.com" || e.data?.type!=="vex") return;
-  const {scores={},skills={},skillRank={},teamRank={}} = e.data, c = {};
+  const {scores={},skills={},skillRank={},teamRank={},finals={}} = e.data, c = {};
   const nums = (v,n) => Array.isArray(v) && v.length===n && v.every(Number.isFinite);
   for(const [k,v] of Object.entries(scores)){
     const [code,key] = k.split(":");
     if(MATCHES.some(m => m.key===key && m.team.id===code) && Number.isFinite(v) && v>0 && data.o?.[key]!==v) c["o/"+key] = v;
+  }
+  for(const [k,v] of Object.entries(finals)){
+    const ok = /^\d{1,2}-\d{1,3}$/.test(k) && Array.isArray(v) && v.length===6 && v.slice(0,4).every(x => typeof x==="string" && x.length<=40)
+      && Number.isFinite(v[4]) && v[4]>=0 && v[4]<=1000 && typeof v[5]==="string" && /^(\d\d:\d\d)?$/.test(v[5]);
+    if(!ok) continue;
+    const cur = data.f?.[k] ?? SEED_FINALS[k];
+    if(!cur || JSON.stringify(cur)!==JSON.stringify(v)) c["f/"+k] = v;
   }
   const hist = [];
   for(const t of TEAMS){
@@ -413,13 +471,14 @@ addEventListener("message", e => {
     if(JSON.stringify(data.rk?.[t.id])!==JSON.stringify(now)) c["rk/"+t.id] = now;
     hist.push(now[0], now[3]);
   }
-  if(Object.keys(scores).length){
+  if(Object.keys(scores).length || Object.keys(finals).length){
     const hm = new Date().toLocaleTimeString("en-GB",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit"}).replace(":","");
-    c["h/"+hm] = hist;
+    const lastH = Object.keys(data.h||{}).sort().at(-1);
+    if(!lastH || JSON.stringify(data.h[lastH])!==JSON.stringify(hist)) c["h/"+hm] = hist;
     c["meta/sync"] = {at:Date.now(),src:"trang VEX"}; write(c);
   }
 });
-const bridgeCode = () => `(${vexBridge.toString()})(${JSON.stringify(location.origin+"/")},${JSON.stringify(checks())})`;
+const bridgeCode = () => `(${vexBridge.toString()})(${JSON.stringify(location.origin+"/")},${JSON.stringify(checks())},${FINAL_END})`;
 
 /* ---------- Popup nhắc trận ---------- */
 const alerted = new Set(load("vex-alerted",[]));
@@ -439,6 +498,24 @@ $("bell").onclick = () => {
   audio.resume(); soundOn = true; wake(); beep();
   $("bell").textContent = "🔔 Đã bật";
 };
+function bigList(){ return finals().filter(f => f.s>BIG); }
+function renderBig(){
+  const b = bigList(), el = $("bigbar");
+  el.classList.toggle("show", b.length>0);
+  el.innerHTML = b.length ? `🔥 ${b.length} trận trên ${BIG} điểm: ` + b.map(f => `#${f.key} ${esc(f.an||f.a)} + ${esc(f.bn||f.b)} = <b>${f.s}</b>`).join(" · ") : "";
+}
+const alertedBig = new Set(load("vex-alerted-big",[]));
+function checkBig(){
+  const fresh = bigList().filter(f => !alertedBig.has(f.key+"@"+f.s));
+  if(!fresh.length) return;
+  fresh.forEach(f => alertedBig.add(f.key+"@"+f.s)); save("vex-alerted-big",[...alertedBig]);
+  const html = `<div class="al" style="--c:#d92d20;background:#fee4e2"><b style="font-size:18px">🔥 Cảnh báo: trận trên ${BIG} điểm</b>`
+    + fresh.map(f => `<div style="margin-top:8px"><b>#${f.key}</b> · ${esc(f.an||f.a)} (${esc(f.a)}) + ${esc(f.bn||f.b)} (${esc(f.b)})<br><span style="font-size:26px;font-weight:800">${f.s}</span> điểm</div>`).join("")
+    + `</div>`;
+  const open = $("alert").classList.contains("show");
+  $("alertBody").innerHTML = html + (open ? $("alertBody").innerHTML : `<div class="act"><button class="pri" data-ok>Đã rõ</button></div>`);
+  $("alert").classList.add("show"); beep();
+}
 function popup(list,title){
   $("alertBody").innerHTML = `<b style="font-size:18px">${title}</b>` + list.map(m => `<div class="al" style="--c:${m.team.c}">
     <b>${esc(m.team.name)}</b> (${m.team.id}) · <b>${left(m)}</b><br>${m.key} lúc ${timeOf(m)} · cùng ${esc(m.opp)}
@@ -466,7 +543,7 @@ function tick(){
   $("clock").textContent = new Date().toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour12:false});
   const m = upcoming()[0];
   if((m?.key||"")!==heroKey) render(); else if(m) $("cd").textContent = left(m);
-  checkAlerts();
+  checkAlerts(); checkBig();
 }
 let lastMin = 0;
 setInterval(() => {

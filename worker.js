@@ -1,6 +1,6 @@
 import html from "./index.html";
 
-const KEY = /^(m\/Q\d{1,3}\/(s|n|t)|t\/[0-9A-Z]{4,8}\/n|o\/Q\d{1,3}|sk\/[0-9A-Z]{4,8}|rk\/[0-9A-Z]{4,8}|h\/\d{4}|meta\/sync)$/;
+const KEY = /^(m\/Q\d{1,3}\/(s|n|t)|t\/[0-9A-Z]{4,8}\/n|o\/Q\d{1,3}|sk\/[0-9A-Z]{4,8}|rk\/[0-9A-Z]{4,8}|h\/\d{4}|f\/\d{1,2}-\d{1,3}|meta\/sync)$/;
 let ready = false;
 
 /* ---------- Tự lấy điểm chính thức mỗi phút qua VEX Events API v2 ---------- */
@@ -79,6 +79,8 @@ function valid(k, v) {
   if (k.startsWith("sk/")) return Array.isArray(v) && v.length === 5 && v.every(n => Number.isFinite(n) && n >= 0);
   if (k.startsWith("rk/")) return Array.isArray(v) && v.length === 5 && v.every(n => Number.isFinite(n) && n >= 0);
   if (k.startsWith("h/")) return Array.isArray(v) && v.length === 10 && v.every(n => Number.isFinite(n) && n >= 0);
+  if (k.startsWith("f/")) return Array.isArray(v) && v.length === 6 && v.slice(0, 4).every(x => typeof x === "string" && x.length <= 40)
+    && Number.isFinite(v[4]) && v[4] >= 0 && v[4] <= 1000 && typeof v[5] === "string" && /^(([01]\d|2[0-3]):[0-5]\d)?$/.test(v[5]);
   if (k === "meta/sync") return typeof v === "object" && Number.isFinite(v.at) && typeof v.src === "string" && v.src.length < 40;
   if (k.endsWith("/s")) return Number.isFinite(v) && v >= 0;
   if (k.endsWith("/t")) return typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
